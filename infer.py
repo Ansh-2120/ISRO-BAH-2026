@@ -48,10 +48,22 @@ import matplotlib.pyplot as plt
 from skimage.color import rgb2lab, lab2rgb
 from skimage.metrics import structural_similarity as ssim_fn
 
-sys.path.insert(0, r"D:\ISRO\colorization")  # ← moved here
+SCRIPT_DIR = os.path.dirname(os.path.abspath(__file__))
 
-# ── Path setup — SwinIR must be cloned alongside this script ──
-SWINIR_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "SwinIR")
+# ── Path setup — external repos must be cloned alongside this script ──
+for _candidate in [
+    os.path.join(SCRIPT_DIR, "colorization"),
+    os.path.join(os.path.dirname(SCRIPT_DIR), "colorization"),
+]:
+    if os.path.isdir(_candidate):
+        sys.path.insert(0, _candidate)
+        break
+else:
+    print("colorization repo not found. Clone it alongside infer.py:")
+    print("  git clone https://github.com/richzhang/colorization.git")
+    sys.exit(1)
+
+SWINIR_PATH = os.path.join(SCRIPT_DIR, "SwinIR")
 if not os.path.exists(SWINIR_PATH):
     print(f"SwinIR not found at {SWINIR_PATH}")
     print("Run: git clone https://github.com/JingyunLiang/SwinIR.git")
@@ -140,7 +152,14 @@ def load_sr_model(ckpt_path):
 def build_zhang_model():
     from colorizers import siggraph17
     model = siggraph17(pretrained=False).to(DEVICE)
-    ckpt = r"C:\Users\ANSH AGARWAL\.cache\torch\hub\checkpoints\siggraph17-df00044c.pth"
+    hub_dir = torch.hub.get_dir()
+    ckpt = os.path.join(hub_dir, "checkpoints", "siggraph17-df00044c.pth")
+    if not os.path.exists(ckpt):
+        print("Downloading siggraph17 pretrained weights...")
+        torch.hub.download_url_to_file(
+            "https://github.com/richzhang/colorization/raw/master/weights/siggraph17-df00044c.pth",
+            ckpt,
+        )
     model.load_state_dict(torch.load(ckpt, map_location=DEVICE))
     return model
 
@@ -426,14 +445,7 @@ def main():
     parser.add_argument("--col", type=str, required=True,
                         help="Path to col_G_best.pth checkpoint")
 
-    args = parser.parse_args([
-        "--t200", r"D:\ISRO\DATA_processed\thermal_200m\LC08_L1TP_144048_20260401_20260407_02_T1_0004.tif",
-        "--t100", r"D:\ISRO\DATA_processed\thermal_100m\LC08_L1TP_144048_20260401_20260407_02_T1_0004.tif",
-        "--rgb",  r"D:\ISRO\DATA_processed\rgb\LC08_L1TP_144048_20260401_20260407_02_T1_0004.tif",
-        "--out",  r"D:\ISRO\output_result.png",
-        "--sr",   r"D:\ISRO\ISRO_5\sr_finetune_best.pth",
-        "--col",  r"D:\ISRO\ISRO_5\col_G_best.pth"
-    ])
+    args = parser.parse_args()
 
     # Validate
     if args.t200 is None and args.t200_dir is None:
